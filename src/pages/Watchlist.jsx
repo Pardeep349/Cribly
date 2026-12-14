@@ -20,9 +20,9 @@ export default function Watchlist({
     setTradeModalData({ stock, type, shares });
   };
 
-  const handleConfirmTrade = (tradePayload) => {
+  const handleConfirmTrade = async (tradePayload) => {
     if (onExecuteTrade) {
-      const success = onExecuteTrade(tradePayload);
+      const success = await onExecuteTrade(tradePayload);
       if (success !== false) {
         setTradeModalData(null);
       }

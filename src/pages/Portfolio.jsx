@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import TradeModal from '../components/TradeModal';
+import { useCurrency } from '../components/CurrencyContext';
 
 export default function Portfolio({
   stocks = [],
@@ -8,6 +9,7 @@ export default function Portfolio({
   onExecuteTrade
 }) {
   const [tradeModalData, setTradeModalData] = useState(null);
+  const { formatPrice, formatMoney } = useCurrency();
 
   // Map user holdings with live stock prices and calculated profit/loss
   const portfolioItems = holdings.map((item) => {
@@ -37,9 +39,9 @@ export default function Portfolio({
     0
   );
 
-  const handleConfirmTrade = (tradePayload) => {
+  const handleConfirmTrade = async (tradePayload) => {
     if (onExecuteTrade) {
-      const success = onExecuteTrade(tradePayload);
+      const success = await onExecuteTrade(tradePayload);
       if (success !== false) {
         setTradeModalData(null);
       }
@@ -51,7 +53,7 @@ export default function Portfolio({
       <div style={{ marginBottom: '1.5rem' }}>
         <h2>Your Portfolio</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem' }}>
-          Total Value: <strong style={{ color: 'var(--text-main)', fontSize: '1.2rem' }}>${totalPortfolioValue.toFixed(2)}</strong>
+          Total Value: <strong style={{ color: 'var(--text-main)', fontSize: '1.2rem' }}>{formatMoney(totalPortfolioValue)}</strong>
         </p>
       </div>
 
@@ -82,12 +84,12 @@ export default function Portfolio({
                     <strong style={{ color: 'var(--accent-blue)' }}>{item.symbol}</strong>
                   </td>
                   <td>{item.shares}</td>
-                  <td>${item.avgPrice.toFixed(2)}</td>
-                  <td>${item.currentPrice.toFixed(2)}</td>
-                  <td><strong>${item.totalValue.toFixed(2)}</strong></td>
+                  <td>{formatPrice(item.avgPrice)}</td>
+                  <td>{formatPrice(item.currentPrice)}</td>
+                  <td><strong>{formatMoney(item.totalValue)}</strong></td>
                   <td>
                     <span className={item.profitLoss >= 0 ? 'text-green' : 'text-red'}>
-                      {item.profitLoss >= 0 ? '+' : ''}${item.profitLoss.toFixed(2)} ({item.profitLoss >= 0 ? '+' : ''}{item.profitLossPercent.toFixed(2)}%)
+                      {item.profitLoss >= 0 ? '+' : '-'}{formatMoney(Math.abs(item.profitLoss))} ({item.profitLoss >= 0 ? '+' : ''}{item.profitLossPercent.toFixed(2)}%)
                     </span>
                   </td>
                   <td style={{ textAlign: 'right' }}>

@@ -15,13 +15,13 @@ function FundsModal({ cashBalance, onClose, onSubmit, formatMoney }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) return setError('Enter an amount greater than zero.');
     if (mode === 'withdraw' && value > cashBalance) return setError('You cannot withdraw more than your available demo cash balance.');
     if (!accountName.trim() || accountNumber.replace(/\s/g, '').length < 6 || !ifsc.trim()) return setError('Enter the account holder, account number and IFSC code.');
-    const result = onSubmit({ mode, amount: value, bank, accountName: accountName.trim(), accountNumber: accountNumber.trim(), ifsc: ifsc.trim() });
+    const result = await onSubmit({ mode, amount: value, bank, accountName: accountName.trim(), accountNumber: accountNumber.trim(), ifsc: ifsc.trim() });
     if (result) { setError(''); setDone(true); }
   };
 
@@ -88,8 +88,8 @@ export default function Dashboard({ portfolio = [], stocks = [], cashBalance = 0
     return () => { window.clearTimeout(initialTimer); window.clearInterval(interval); };
   }, [loadNews]);
 
-  const handleFunds = (transaction) => {
-    const ok = onFundsTransaction?.(transaction);
+  const handleFunds = async (transaction) => {
+    const ok = await onFundsTransaction?.(transaction);
     return Boolean(ok);
   };
 

@@ -1,6 +1,7 @@
 import { useCurrency } from './CurrencyContext';
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 export default function TradeModal({
   stock,
@@ -33,9 +34,15 @@ export default function TradeModal({
     });
   };
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="stock-modal" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+  return createPortal((
+    <div className="trade-modal-overlay" onClick={onClose}>
+      <div
+        className="stock-modal trade-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${tradeType} ${stock.symbol}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <div>
             <h3 style={{ fontSize: '1.3rem', fontWeight: 800 }}>
@@ -110,5 +117,5 @@ export default function TradeModal({
         </form>
       </div>
     </div>
-  );
+  ), document.body);
 }

@@ -33,9 +33,9 @@ export default function Market({
     setTradeModalData({ stock, type, shares });
   };
 
-  const handleConfirmTrade = (tradePayload) => {
+  const handleConfirmTrade = async (tradePayload) => {
     if (onExecuteTrade) {
-      const success = onExecuteTrade(tradePayload);
+      const success = await onExecuteTrade(tradePayload);
       if (success !== false) {
         setTradeModalData(null);
       }
@@ -113,6 +113,12 @@ export default function Market({
               </option>
               <option value="CONSUMER" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}>
                 Consumer
+              </option>
+              <option value="COMMUNICATION" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}>
+                Communication
+              </option>
+              <option value="FINANCIAL" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}>
+                Financial
               </option>
             </select>
           </div>

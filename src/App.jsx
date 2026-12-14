@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import './App.css';
 
@@ -14,16 +14,17 @@ import Watchlist from './pages/Watchlist';
 import History from './pages/History';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
+import { getCurrentUser, loginUser, registerUser, logoutUser } from './services/authApi';
+import { getAccountBootstrap, addWatchlistSymbol, removeWatchlistSymbol, recordWalletTransaction, submitTrade } from './services/accountApi';
 
 import { INITIAL_STOCKS } from './data/initialStocks';
 import { fetchMarketStocks } from './services/marketApi';
 import { financialReducer, INITIAL_FINANCIAL_STATE } from './reducers/financialReducer';
-import { createTransactionId, formatTransactionTimestamp } from './utils/transactions';
 
 export default function App() {
   const navigate = useNavigate();
 
-  const [watchlist, setWatchlist] = useState(['AAPL', 'NVDA']);
+  const [watchlist, setWatchlist] = useState([]);
   const [theme, setTheme] = useState('dark');
   const [user, setUser] = useState(null);
 
@@ -36,6 +37,34 @@ export default function App() {
   const [marketDataStatus, setMarketDataStatus] = useState({
     source: 'demo', loading: true, error: '', message: 'Loading market quotes…', lastUpdated: null,
   });
+
+  const hydrateAccount = useCallback(async () => {
+    const account = await getAccountBootstrap();
+    dispatchFinancialAction({ type: 'HYDRATE_ACCOUNT', payload: account });
+    setWatchlist(account.watchlist || []);
+  }, []);
+
+  // Restore the server session on refresh. No account information is trusted from localStorage.
+  useEffect(() => {
+    let cancelled = false;
+    const restoreSession = async () => {
+      try {
+        const currentUser = await getCurrentUser();
+        if (!cancelled && currentUser) {
+          await hydrateAccount();
+          if (cancelled) return;
+          setUser(currentUser);
+          if (!cancelled && window.location.pathname === '/login') {
+            navigate('/dashboard', { replace: true });
+          }
+        }
+      } catch (error) {
+        console.error('Unable to restore Cribly session:', error);
+      }
+    };
+    restoreSession();
+    return () => { cancelled = true; };
+  }, [navigate, hydrateAccount]);
 
   // Load quotes on entry and refresh them periodically. Finnhub REST calls are
   // deliberately throttled to once per minute to avoid exhausting free-tier limits.
@@ -67,79 +96,66 @@ export default function App() {
     return () => { cancelled = true; window.clearInterval(intervalId); window.removeEventListener('cribly-refresh-market-data', handleManualRefresh); };
   }, []);
 
-  const handleToggleWatchlist = (symbol) => {
-    setWatchlist((prev) =>
-      prev.includes(symbol)
+  const handleToggleWatchlist = async (symbol) => {
+    const exists = watchlist.includes(symbol);
+    try {
+      if (exists) await removeWatchlistSymbol(symbol);
+      else await addWatchlistSymbol(symbol);
+      setWatchlist((prev) => exists
         ? prev.filter((item) => item !== symbol)
-        : [...prev, symbol]
-    );
+        : [...prev, symbol]);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Unable to update your watchlist.');
+    }
   };
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleLogin = (loggedInUser) => {
-    setUser(loggedInUser);
+  const handleLogin = async (credentials) => {
+    const authenticatedUser = await loginUser(credentials);
+    await hydrateAccount();
+    setUser(authenticatedUser);
     navigate('/dashboard', { replace: true });
   };
 
-  const handleLogout = () => {
+  const handleSignUp = async (accountDetails) => {
+    const registeredUser = await registerUser(accountDetails);
+    await hydrateAccount();
+    setUser(registeredUser);
+    navigate('/dashboard', { replace: true });
+  };
+
+  const handleLogout = async () => {
+    try { await logoutUser(); } catch (error) { console.warn('Server logout could not be confirmed:', error); }
     setUser(null);
+    setWatchlist([]);
+    dispatchFinancialAction({ type: 'HYDRATE_ACCOUNT', payload: INITIAL_FINANCIAL_STATE });
     navigate('/login', { replace: true });
   };
 
-  const handleFundsTransaction = ({ mode, amount, bank, accountName }) => {
+  const handleFundsTransaction = async ({ mode, amount }) => {
     if (!Number.isFinite(amount) || amount <= 0) return false;
-    if (mode === 'withdraw' && amount > cashBalance) return false;
-
-    const transaction = {
-      id: createTransactionId('WAL'),
-      symbol: 'WALLET',
-      type: mode === 'deposit' ? 'DEPOSIT' : 'WITHDRAWAL',
-      qty: 1,
-      price: amount,
-      time: formatTransactionTimestamp(),
-      status: 'Demo',
-      note: `${bank} · ${accountName}`,
-    };
-
-    dispatchFinancialAction({
-      type: 'RECORD_FUNDS_TRANSACTION',
-      payload: { mode, amount, transaction },
-    });
-    return true;
+    try {
+      await recordWalletTransaction({ mode, amount });
+      try { await hydrateAccount(); } catch (refreshError) { console.error('Wallet updated, but account refresh failed:', refreshError); }
+      return true;
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Unable to record the wallet transaction.');
+      return false;
+    }
   };
 
-  const handleExecuteTrade = ({ symbol, type, qty, price }) => {
-    const totalCost = qty * price;
-
-    if (type === 'BUY' && totalCost > cashBalance) {
-      alert('Insufficient cash balance!');
+  const handleExecuteTrade = async ({ symbol, type, qty }) => {
+    try {
+      await submitTrade({ symbol, type, qty });
+      try { await hydrateAccount(); } catch (refreshError) { console.error('Trade completed, but account refresh failed:', refreshError); }
+      return true;
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Unable to execute this trade.');
       return false;
     }
-
-    const existingHolding = portfolio.find((item) => item.symbol === symbol);
-    if (type === 'SELL' && (!existingHolding || existingHolding.shares < qty)) {
-      alert('Insufficient shares owned to sell!');
-      return false;
-    }
-
-    const transaction = {
-      id: createTransactionId('TX'),
-      symbol,
-      type,
-      qty,
-      price,
-      time: formatTransactionTimestamp(),
-      status: 'Completed',
-    };
-
-    dispatchFinancialAction({
-      type: 'EXECUTE_TRADE',
-      payload: { symbol, type, qty, price, transaction },
-    });
-    return true;
   };
 
   /*
@@ -150,7 +166,7 @@ export default function App() {
       <Routes>
         <Route
           path="/login"
-          element={<Login onLogin={handleLogin} />}
+          element={<Login onLogin={handleLogin} onSignUp={handleSignUp} />}
         />
 
         <Route

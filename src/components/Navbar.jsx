@@ -1,7 +1,11 @@
 import { useCurrency } from './CurrencyContext';
 
 export default function Navbar({ user, theme, onToggleTheme, cashBalance = 0 }) {
-  const username = user?.identifier ? user.identifier.split('@')[0] : 'Trader';
+  const username = user?.full_name
+    || user?.name
+    || user?.email?.split('@')[0]
+    || user?.identifier?.split('@')[0]
+    || 'Trader';
   const { formatMoney } = useCurrency();
 
   return (
